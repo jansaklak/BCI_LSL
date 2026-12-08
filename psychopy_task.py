@@ -2,8 +2,21 @@
 import argparse
 import hashlib
 import json
+from pathlib import Path
+import sys
 import time
 import uuid
+
+# Coder may execute this file without adding its directory to sys.path.
+# Resolve imports relative to the saved script, rather than the working directory.
+PROJECT_DIRECTORY = Path(__file__).resolve().parent
+if not (PROJECT_DIRECTORY / "p300" / "__init__.py").is_file():
+    raise RuntimeError(
+        "Brak katalogu p300 obok psychopy_task.py. Pobierz i rozpakuj cały katalog "
+        "projektu BCI_LSL, a następnie otwórz psychopy_task.py z tego katalogu. "
+        "Nie kopiuj samego skryptu do innego folderu."
+    )
+sys.path.insert(0, str(PROJECT_DIRECTORY))
 
 from p300.audio import decode_stimuli
 from p300.common import ROOT, instructed_targets, load_config, new_rng, sequence

@@ -99,3 +99,11 @@ git pull
 Nie kopiuj instalacji bibliotek pomiędzy macOS i Windows. Pliki `.bat` i procedura
 wymagają sprawdzenia na docelowym komputerze: dotychczasowe testy uruchomiono na
 macOS, w tym test LSL między procesami na sztucznym EEG.
+
+## Brak modułu `p300` w PsychoPy
+
+`p300` jest lokalnym folderem tego projektu. Musi znajdować się obok
+`psychopy_task.py`, razem z `config.json` i `stimuli/`. Pobierz i rozpakuj cały
+projekt, a w Coder otwórz skrypt z rozpakowanego folderu. Nie przenoś samego
+skryptu do folderu innego eksperymentu. Procedura dodaje swój katalog do ścieżki
+importów, więc katalog roboczy PsychoPy może być inny.
