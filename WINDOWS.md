@@ -107,3 +107,22 @@ macOS, w tym test LSL między procesami na sztucznym EEG.
 projekt, a w Coder otwórz skrypt z rozpakowanego folderu. Nie przenoś samego
 skryptu do folderu innego eksperymentu. Procedura dodaje swój katalog do ścieżki
 importów, więc katalog roboczy PsychoPy może być inny.
+
+## Brak modułu `psychopy.hardware.speaker`
+
+Starsze wersje PsychoPy, w tym 2022.2.4, nie zawierają tego modułu. Procedura wykrywa dostępne API:
+w nowszych wersjach tworzy współdzielony `SpeakerDevice`, a w starszych korzysta
+bezpośrednio z `SoundPTB`. W obu przypadkach pozostaje planowanie onsetu przez PTB.
+Preferencja `audioLatencyMode` jest ustawiana przed importem backendu.
+Nie trzeba instalować osobnego pakietu o nazwie `speaker`.
+Sygnaturę konstruktora i planowanie audio sprawdzono w
+[kodzie PsychoPy 2022.2.4](https://github.com/psychopy/psychopy/blob/2022.2.4/psychopy/sound/backend_ptb.py).
+
+Przy dalszych błędach podaj wersję PsychoPy, odczytaną w jego Python Shell:
+
+```python
+import psychopy
+print(psychopy.__version__)
+```
+
+Komunikat startowy `pygame ... Python ...` nie podaje wersji PsychoPy.

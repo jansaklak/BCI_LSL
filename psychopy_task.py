@@ -35,10 +35,10 @@ def main():
         return
 
     from psychopy import prefs
-    prefs.hardware["audioLib"] = ["PTB"]
+    prefs.hardware["audioLib"] = ["ptb"]
+    prefs.hardware["audioLatencyMode"] = 3
     from psychopy import core, event, gui, visual
-    from psychopy.sound.backend_ptb import SoundPTB
-    from psychopy.hardware.speaker import SpeakerDevice
+    from p300.psychopy_audio import create_ptb_sounds
     import psychtoolbox as ptb
     from pylsl import local_clock
     from p300.lsl_io import ResultClient, inlet_by_name, outlet, send
@@ -149,13 +149,7 @@ def main():
 
     try:
         show("Przygotowanie dźwięków…")
-        speaker = SpeakerDevice(latencyClass=3)
-        if speaker.channels < 2:
-            raise RuntimeError("Wyjście dźwięku musi obsługiwać stereo. Wybierz słuchawki.")
-        for name, array in arrays.items():
-            sounds[name] = SoundPTB(value=array, sampleRate=task["sample_rate"], stereo=True,
-                                    volume=task["volume"], hamming=False, autoLog=False,
-                                    speaker=speaker)
+        sounds = create_ptb_sounds(arrays, task)
         if mode == "Test słuchawek":
             space("Za chwilę: TAK i TA tylko w lewym uchu, następnie NIE i NI tylko w prawym.\n"
                   "Sprawdź strony słuchawek i wygodną głośność.")
