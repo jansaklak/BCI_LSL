@@ -1,0 +1,42 @@
+{
+  "eeg": {
+    "name": "BioSemi",
+    "source_id": "EEG-PC2",
+    "expected_srate": 512,
+    "expected_eeg_channels": 64
+  },
+  "lsl": {
+    "markers": "P300_Markers",
+    "status": "P300_Status",
+    "epochs": "P300_Epochs",
+    "results": "P300_Results",
+    "resolve_timeout": 30.0
+  },
+  "epochs": {
+    "window_seconds": [-0.2, 1.0],
+    "baseline_seconds": [-0.2, 0.0],
+    "max_gap_samples": 3,
+    "wait_for_eeg_seconds": 5.0,
+    "buffer_seconds": 30.0,
+    "audio_onset_offset_seconds": 0.0
+  },
+  "task": {
+    "blocks": 6,
+    "trials_per_ear": 30,
+    "deviants_per_ear": 6,
+    "min_standards_between_deviants": 2,
+    "soa_seconds": 1.25,
+    "jitter_seconds": 0.05,
+    "audio_schedule_ahead_seconds": 0.15,
+    "volume": 0.35,
+    "sample_rate": 48000,
+    "seed": 42,
+    "full_screen": false
+  },
+  "stimuli": {
+    "TAK_standard": "stimuli/tak.mp3",
+    "TAK_deviant": "stimuli/ta.mp3",
+    "NIE_standard": "stimuli/nie.mp3",
+    "NIE_deviant": "stimuli/ni.mp3"
+  }
+}

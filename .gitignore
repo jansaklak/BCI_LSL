@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+.DS_Store
+Recordings/
+recordings/
+recording_metadata.json
+*.xdf
+*.xdfz
+*.npz
+*.log
+.github/modernize/.runtime/
+.env
+.env.*
+.pytest_cache/
