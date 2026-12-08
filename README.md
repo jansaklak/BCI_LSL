@@ -5,7 +5,7 @@ Nie zawiera modelu rozpoznającego P300 i nie wymaga treningu ani kalibracji prz
 Logika klasyfikatora jest wydzielona do `classifier_plugins/`; można później podłączyć wcześniej
 wytrenowany model albo osobny proces przesyłający wyniki przez LSL.
 
-**Przeniesienie przez GitHub i uruchomienie na Windows:** [WINDOWS.md](WINDOWS.md).
+**Uruchomienie na Windows:** [WINDOWS.md](WINDOWS.md).
 Gotowe skrypty instalacji, wykrywania LSL i odbiornika są w `windows/`.
 
 ## Uruchomienie na tym komputerze
