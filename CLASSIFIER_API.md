@@ -18,7 +18,7 @@ for epoch in iter_epochs("data/<sesja>", choice="TAK", kind="standard"):
 
 # Wszystkie oddballe prawego strumienia z bloków z instrukcją TAK:
 for epoch in iter_epochs("data/<sesja>", choice="NIE", kind="deviant", instructed_target="TAK"):
-    eeg = epoch.baseline_corrected_eeg()  # opcjonalna kopia; zapis pozostaje surowy
+    eeg = epoch.baseline_corrected_eeg()  # opcjonalna kopia; zapis nie jest modyfikowany
 
 # Bloki bez znanego kierunku uwagi:
 for item in iter_metadata("data/<sesja>", instructed_target=None):
@@ -32,7 +32,9 @@ NPZ otwiera się także bez klas projektu: `numpy.load(path, allow_pickle=False)
 
 | Pole | Znaczenie |
 |---|---|
-| `epoch.data` | Surowe próbki × wszystkie kanały; bez referencji i filtrów |
+| `epoch.data` | Próbki × wszystkie kanały; po opcjonalnej filtracji ciągłej, bez zmiany referencji |
+| `epoch.raw_data` | Oryginalne próbki × wszystkie kanały; `None`, gdy nie było filtracji |
+| `epoch.raw_eeg_uv` | Oryginalne EEG w µV; działa też dla dawnych plików bez `raw_data` |
 | `epoch.timestamps` | Timestampy EEG we wspólnym lokalnym zegarze LSL |
 | `epoch.time` | Czas każdej próbki względem `onset_lsl`, w sekundach |
 | `epoch.eeg_uv` | Kopia próbki × kanały typu EEG, przeliczone na µV |
@@ -47,11 +49,16 @@ NPZ otwiera się także bez klas projektu: `numpy.load(path, allow_pickle=False)
 | `actual_attention` | Zawsze `unknown`; protokół nie potwierdza wykonania instrukcji |
 | `marker_lsl`, `onset_lsl` | Marker po synchronizacji zegarów oraz onset użyty do wycięcia okna |
 | `valid_timing`, `timing_problems` | Kompletność okna, przerwy, porządek timestampów; **nie** ocena artefaktów EEG |
+| `valid_for_analysis`, `filter_problems` | Kompletność oraz cała epoka po rozgrzewce filtrów |
+| `filters`, `data_kind` | Ustawienia ciągłych filtrów/SOS i oznaczenie `raw` albo `continuously_filtered` |
 | `audio_file` | Ścieżka użytego pliku i SHA-256, kiedy wysyła go PsychoPy |
 
 Okno ma domyślnie −0,2…+1,0 s. `baseline_seconds` podaje propozycję okna baseline
 −0,2…0 s. Funkcja `baseline_corrected_eeg()` oblicza skorygowaną kopię na żądanie.
-Artefakty, uszkodzone elektrody, re-referencję i filtry trzeba obsłużyć w analizie.
+Artefakty, uszkodzone elektrody i re-referencję trzeba obsłużyć w analizie.
+Filtry można włączyć na strumieniu przed epokowaniem przez [moduł filtrów](FILTERS.md).
+Sprawdź `valid_for_analysis` i `filters`; nie filtruj ponownie epoki, jeśli model
+oczekuje danych po takim samym ciągłym przetwarzaniu.
 Nie zakładaj stałej liczby próbek ani obecności P300 po każdym oddballu.
 
 ## 2. Moduł wywoływany przy każdym gotowym oknie

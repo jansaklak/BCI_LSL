@@ -20,6 +20,15 @@
     "buffer_seconds": 30.0,
     "audio_onset_offset_seconds": 0.0
   },
+  "filters": {
+    "enabled": false,
+    "highpass_hz": 0.1,
+    "lowpass_hz": 30.0,
+    "notch_hz": 50.0,
+    "notch_q": 30.0,
+    "order": 2,
+    "warmup_seconds": 10.0
+  },
   "task": {
     "blocks": 6,
     "trials_per_ear": 15,

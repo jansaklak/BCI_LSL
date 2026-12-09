@@ -65,8 +65,9 @@ class P300AmpClassifier:
                 "counts_seen": Counter(), "rejected": Counter(), "baseline_by_kind": Counter(),
                 "baselines": [], "responses": {"TAK": [], "NIE": []}}
 
-    def _uv(self, epoch, indices):
-        return epoch.data[:, indices].astype(float) * np.array([self.factors[i] for i in indices])
+    def _uv(self, epoch, indices, raw=False):
+        data = epoch.raw_data if raw and epoch.raw_data is not None else epoch.data
+        return data[:, indices].astype(float) * np.array([self.factors[i] for i in indices])
 
     def on_epoch(self, epoch):
         meta = epoch.metadata
@@ -83,6 +84,9 @@ class P300AmpClassifier:
             state["counts_seen"][choice] += 1
         if not meta.get("valid_timing", False):
             state["rejected"]["invalid_timing"] += 1
+            return None
+        if not meta.get("valid_for_analysis", True):
+            state["rejected"]["filter_warmup_or_reset"] += 1
             return None
         if meta.get("block_aborted") or meta.get("audio_may_be_incomplete"):
             state["rejected"]["aborted"] += 1
@@ -109,7 +113,9 @@ class P300AmpClassifier:
             state["rejected"]["eeg_artifact"] += 1
             return None
         for pair in self.eog:
-            ocular = self._uv(epoch, pair)
+            # Use original EOG for artifact detection: low-pass must not hide a
+            # blink while the EEG and mastoid reference use the filtered path.
+            ocular = self._uv(epoch, pair, raw=True)
             difference = ocular[:, 0] - ocular[:, 1]
             if not np.isfinite(difference).all() or np.ptp(difference[analysis]) > self.options["max_eog_peak_to_peak_uv"]:
                 state["rejected"]["eog_artifact"] += 1

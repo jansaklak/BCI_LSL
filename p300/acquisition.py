@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .common import CHOICES, CODES, EARS, WORDS, encode
 from .epochs import EpochBuffer
+from .filters import ContinuousFilter, filter_settings
 
 
 class Acquisition:
@@ -16,6 +17,9 @@ class Acquisition:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.emit_status, self.emit_epoch, self.emit_decision = emit_status, emit_epoch, emit_decision
         self.buffer = EpochBuffer(cfg, layout)
+        self.filters = ContinuousFilter(cfg.get("filters"), layout, cfg["epochs"]["max_gap_samples"])
+        self.cfg["filters"] = self.filters.settings.copy()
+        self.waiting_for_filters = False
         self.blocks, self.pending = {}, []
         self.session = None
         self.counter = 0
@@ -37,6 +41,9 @@ class Acquisition:
         message = {"session": self.session, "event": event, **payload}
         self.log("status.jsonl", message)
         self.emit_status(message)
+
+    def filters_ready(self):
+        return self.filters.ready_for_epoch(max(0., -self.cfg["epochs"]["window_seconds"][0]))
 
     def classify(self, method, value):
         if self.classifier is None:
@@ -63,11 +70,29 @@ class Acquisition:
             if self.session and self.session != msg["session"]:
                 raise ValueError("Odbiornik ma już inną sesję. Uruchom go ponownie dla nowej procedury.")
             self.session = msg["session"]
-            self.status("ready", classifier_attached=self.classifier is not None)
+            self.status("ready", classifier_attached=self.classifier is not None,
+                        filters=self.filters.describe(), filters_ready=self.filters_ready())
             return
         if self.session is None or msg.get("session") != self.session:
             return
-        if event == "block_start":
+        if event == "configure_filters":
+            if self.pending or any(not block["done"] for block in self.blocks.values()):
+                raise ValueError("Nie można zmieniać filtrów w trakcie bloku ani przy oczekujących epokach.")
+            settings = filter_settings(msg["filters"], self.layout["sample_rate"])
+            if settings != self.filters.settings:
+                # Construct/validate before discarding the old state and buffer.
+                filters = ContinuousFilter(settings, self.layout, self.cfg["epochs"]["max_gap_samples"])
+                self.filters = filters
+                self.buffer = EpochBuffer(self.cfg, self.layout)
+            self.cfg["filters"] = settings.copy()
+            (self.directory / "config.json").write_text(encode(self.cfg), encoding="utf-8")
+            self.waiting_for_filters = True
+            self.status("filters_configured", filters=self.filters.describe(), ready=self.filters_ready())
+        elif event == "wait_filters":
+            self.waiting_for_filters = True
+        elif event == "block_start":
+            if not self.filters_ready():
+                raise ValueError("Filtry czekają na ciągłe EEG i rozgrzewkę przed pierwszą epoką.")
             block = msg["block"]
             if not isinstance(block, str) or not block or any(c not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_" for c in block):
                 raise ValueError("Niepoprawny identyfikator bloku.")
@@ -100,6 +125,7 @@ class Acquisition:
                         "block_aborted": False, "audio_may_be_incomplete": False,
                         "onset_lsl": timestamp + offset, "audio_onset_offset_seconds": offset,
                         "timing_reference": "scheduled_audio_onset; acoustic onset not measured"}
+            metadata["filters"] = self.filters.describe()
             # Standards AND oddballs are queued here, with identical windows.
             self.pending.append(metadata)
         elif event == "block_end":
@@ -115,9 +141,19 @@ class Acquisition:
                     metadata["marker_lsl"] + metadata.get("audio_duration_seconds", 0) > timestamp)
 
     def eeg(self, samples, timestamps):
-        self.buffer.add(samples, timestamps)
+        if not len(timestamps):
+            return
+        previous_resets = self.filters.reset_count
+        data, valid = self.filters.process(samples, timestamps)
+        self.buffer.add(data, timestamps,
+                        raw_samples=samples if self.filters.active else None, filter_valid=valid)
+        if self.filters.reset_count != previous_resets:
+            self.status("filter_reset", filters=self.filters.describe())
 
     def tick(self, now):
+        if self.waiting_for_filters and self.filters_ready():
+            self.waiting_for_filters = False
+            self.status("filters_ready", filters=self.filters.describe())
         waiting = []
         for metadata in self.pending:
             deadline = (metadata["onset_lsl"] + self.cfg["epochs"]["window_seconds"][1]
@@ -136,7 +172,7 @@ class Acquisition:
             self.emit_epoch(summary)
             block = self.blocks[metadata["block"]]
             block["counts"][metadata["stimulus"]] += 1
-            block["invalid"] += not epoch.metadata["valid_timing"]
+            block["invalid"] += not epoch.metadata["valid_for_analysis"]
             self.classify("on_epoch", epoch)
         self.pending = waiting
         pending_blocks = {metadata["block"] for metadata in waiting}

@@ -8,6 +8,7 @@ wytrenowany model albo osobny proces przesyłający wyniki przez LSL.
 
 **Uruchomienie na Windows:** [WINDOWS.md](WINDOWS.md).
 Gotowe skrypty instalacji, wykrywania LSL i odbiornika są w `windows/`.
+**High-pass, low-pass i notch 50 Hz przed epokowaniem:** [FILTERS.md](FILTERS.md).
 
 ## Uruchomienie na tym komputerze
 
@@ -48,7 +49,7 @@ Gotowe skrypty instalacji, wykrywania LSL i odbiornika są w `windows/`.
 Po procedurze zatrzymaj odbiornik Ctrl+C. Dla kolejnej procedury uruchom nowy odbiornik;
 każde uruchomienie tworzy osobny katalog sesji w `data/`.
 
-Zależności są w `requirements.txt`: `numpy`, `pylsl` i `imageio-ffmpeg`
+Zależności są w `requirements.txt`: `numpy`, `scipy`, `pylsl` i `imageio-ffmpeg`
 (przenośne dekodowanie MP3). W innym środowisku: `python -m pip install -r requirements.txt`.
 Procedura wymaga PsychoPy z PTB i pylsl oraz ffmpeg. Na tym komputerze sprawdzono obecność
 tych modułów w dołączonym Pythonie PsychoPy oraz działanie ffmpeg.
@@ -100,8 +101,9 @@ Odczytano `Recordings/sub-P001/ses-S001/eeg/sub-P001_ses-S001_task-Default_run-0
 | Jednostki EEG | microvolts |
 
 Metadane wymieniają referencję EX7/EX8 i `subtracted=No`.
-Projekt zachowuje sygnał bez odejmowania referencji, filtracji, usuwania artefaktów,
-interpolacji lub odrzucania kanałów. Osoba tworząca model ma dostęp także do EXG,
+Projekt zachowuje oryginalny sygnał bez odejmowania referencji, interpolacji lub
+odrzucania kanałów. Opcjonalne filtry działają na ciągłym EEG przed epokowaniem;
+wtedy zapisywane są obie wersje: filtrowana i surowa. Osoba tworząca model ma dostęp także do EXG,
 AUX i triggera. Wygodny widok `.eeg_uv` wybiera wyłącznie kanały opisane jako EEG.
 
 Przykładowy XDF ma 4883 próbki, około 9,53 s i jeden strumień EEG. Nie zawiera osobnego
@@ -128,7 +130,8 @@ data/<sesja>/
   ...
 ```
 
-NPZ zawiera `data` (próbki × 89, oryginalne jednostki), `timestamps` (LSL po korekcji
+NPZ zawiera `data` (próbki × 89, oryginalne jednostki; po filtracji, jeśli ją włączono),
+opcjonalne `raw_data` (oryginalne próbki), `timestamps` (LSL po korekcji
 zegara), `time` (sekundy względem onsetu) i metadane JSON. Liczba próbek może się
 różnić o próbkę zależnie od położenia markera względem próbkowania. Dane nie są
 resamplowane. Brakujące lub nieprawidłowo zsynchronizowane fragmenty są zapisywane
@@ -139,11 +142,12 @@ Przykład dostępu:
 ```python
 from p300.dataset import iter_epochs
 
-for epoch in iter_epochs("data/<sesja>", choice="TAK", kind="deviant", valid_timing=True):
+for epoch in iter_epochs("data/<sesja>", choice="TAK", kind="deviant", valid_for_analysis=True):
     eeg = epoch.eeg_uv                       # próbki × 64, µV
     time = epoch.time                        # sekundy względem onsetu
     late = eeg[(time >= 0.25) & (time <= 0.8)]
     all_channels = epoch.data                # także EXG, AUX i Trig1
+    original_eeg = epoch.raw_eeg_uv           # oryginalne EEG, także przy włączonych filtrach
 ```
 
 Dokładny kontrakt i sposoby zwracania wyniku opisano w **CLASSIFIER_API.md**.

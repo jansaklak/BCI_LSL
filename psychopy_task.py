@@ -20,6 +20,7 @@ sys.path.insert(0, str(PROJECT_DIRECTORY))
 
 from p300.audio import decode_stimuli
 from p300.common import ROOT, instructed_targets, load_config, new_rng, sequence
+from p300.filters import DEFAULT_FILTERS, filter_settings
 
 
 def main():
@@ -43,14 +44,35 @@ def main():
     from pylsl import local_clock
     from p300.lsl_io import ResultClient, inlet_by_name, outlet, send
 
+    filters = {**DEFAULT_FILTERS, **cfg.get("filters", {})}
     options = {
         "Tryb": ["Swobodny wybór / rejestracja", "Rejestracja ze wskazaną stroną", "Test słuchawek"],
         "Oczekuj wyniku zewnętrznego klasyfikatora": False,
+        "Filtruj ciągłe EEG": filters["enabled"],
+        "High-pass Hz (0 = wyłącz)": str(filters["highpass_hz"] or 0),
+        "Low-pass Hz (0 = wyłącz)": str(filters["lowpass_hz"] or 0),
+        "Notch 50 Hz": filters["notch_hz"] is not None,
+        "Rząd HP/LP": str(filters["order"]),
+        "Rozgrzewka filtrów (sekundy)": str(filters["warmup_seconds"]),
     }
     dialog = gui.DlgFromDict(options, title="Słuchowe BCI — TAK / NIE", sortKeys=False)
     if not dialog.OK:
         return
     mode, feedback = options["Tryb"], options["Oczekuj wyniku zewnętrznego klasyfikatora"]
+    try:
+        cfg["filters"] = filter_settings({**filters,
+            "enabled": options["Filtruj ciągłe EEG"],
+            "highpass_hz": options["High-pass Hz (0 = wyłącz)"].replace(",", "."),
+            "lowpass_hz": options["Low-pass Hz (0 = wyłącz)"].replace(",", "."),
+            "notch_hz": 50. if options["Notch 50 Hz"] else None,
+            "order": options["Rząd HP/LP"],
+            "warmup_seconds": options["Rozgrzewka filtrów (sekundy)"].replace(",", "."),
+        }, cfg["eeg"]["expected_srate"])
+    except ValueError as exc:
+        error = gui.Dlg(title="Niepoprawne ustawienia filtrów")
+        error.addText(str(exc))
+        error.show()
+        return
     win = visual.Window(size=(1100, 750), fullscr=cfg["task"]["full_screen"],
                         color=(-0.9, -0.9, -0.9), units="height")
     text = visual.TextStim(win, height=0.042, wrapWidth=1.35, color="white")
@@ -116,6 +138,9 @@ def main():
             space("Wybierz odpowiedź i utrzymuj uwagę przez cały blok.\n\n"
                   "TAK: licz rzadkie „TA” w LEWYM uchu.\n"
                   "NIE: licz rzadkie „NI” w PRAWYM uchu.\n\nOperator: SPACJA uruchamia blok.")
+        show("Sprawdzanie gotowości ciągłego EEG…")
+        marker("wait_filters")
+        wait_result(status_client, "filters_ready", seconds=max(30., 2 * warmup + 15))
         marker("block_start", block=block_id,
                mode="instructed" if instructed_target else "free",
                instructed_target=instructed_target)
@@ -172,6 +197,13 @@ def main():
             ready = status_client.take("ready")
         if ready is None:
             raise RuntimeError("Odbiornik nie potwierdził połączenia. Sprawdź eeg_receiver.py i EEG.")
+        show("Ustawianie filtrów ciągłego EEG…")
+        marker("configure_filters", filters=cfg["filters"])
+        configured = wait_result(status_client, "filters_configured")
+        warmup = configured["filters"]["warmup_seconds"]
+        show(f"Przygotowanie ciągłego EEG…\nRozgrzewka filtrów: {warmup:g} s.\n"
+             "Bodźce rozpoczną się po potwierdzeniu gotowości odbiornika.")
+        wait_result(status_client, "filters_ready", seconds=max(30., 2 * warmup + 15))
         marker("session_info", config=cfg, assets=assets)
         feedback = bool(feedback or ready.get("classifier_attached"))
         if feedback:
@@ -194,7 +226,7 @@ def main():
                     shown += f"\nAmplituda: TAK {amps['TAK']:.2f} µV; NIE {amps['NIE']:.2f} µV"
             else:
                 shown = f"Zapisano blok {i + 1}/{task['blocks']}."
-            space(f"{shown}\nOkna: {result['saved']}; z niepełnym czasem/przerwami: {result['invalid_timing']}.")
+            space(f"{shown}\nOkna: {result['saved']}; niegotowe lub z przerwami: {result['invalid_timing']}.")
     except KeyboardInterrupt:
         if markers is not None:
             marker("abort")

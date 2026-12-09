@@ -103,6 +103,22 @@ class P300AmpTests(unittest.TestCase):
         next(e for e in epochs if e.metadata["kind"] == "deviant").metadata["valid_timing"] = False
         self.assertEqual(self.decide(epochs).details["reason"], "insufficient_clean_deviants")
 
+    def test_filter_warmup_is_not_accepted_as_a_clean_deviant(self):
+        epochs = self.make_epochs()
+        next(e for e in epochs if e.metadata["kind"] == "deviant").metadata["valid_for_analysis"] = False
+        result = self.decide(epochs)
+        self.assertEqual(result.details["reason"], "insufficient_clean_deviants")
+        self.assertEqual(result.details["rejected"], {"filter_warmup_or_reset": 1})
+
+    def test_raw_eog_artifact_is_not_hidden_by_filtered_epoch(self):
+        epochs = self.make_epochs()
+        bad = next(e for e in epochs if e.metadata["kind"] == "deviant")
+        bad.raw_data = bad.data.copy()
+        bad.raw_data[(bad.time >= 0.4) & (bad.time < 0.45), 65] += 400
+        result = self.decide(epochs)
+        self.assertEqual(result.details["reason"], "insufficient_clean_deviants")
+        self.assertEqual(result.details["rejected"], {"eog_artifact": 1})
+
     def test_bad_standard_is_excluded_from_baseline_without_losing_deviants(self):
         epochs = self.make_epochs()
         standard = next(e for e in epochs if e.metadata["kind"] == "standard")
@@ -184,6 +200,15 @@ class P300AmpTests(unittest.TestCase):
             result, _, _ = run_simulation(directory, "p300-amp", attended_choices=("TAK", "NIE"))
         self.assertEqual([decision["choice"] for decision in result["decisions"]], ["TAK", "NIE"])
         self.assertTrue(all(decision["details"]["baseline_epochs"] == 30 for decision in result["decisions"]))
+
+    def test_continuously_filtered_synthetic_erp_reaches_classifier(self):
+        options = {**self.cfg["filters"], "enabled": True}
+        with tempfile.TemporaryDirectory() as directory:
+            result, _, epochs = run_simulation(directory, "p300-amp", attended_choices=("TAK", "NIE"),
+                                               filter_options=options)
+            self.assertTrue(all(epoch["data_kind"] == "continuously_filtered" for epoch in epochs))
+            self.assertTrue(all(epoch["valid_for_analysis"] for epoch in epochs))
+        self.assertEqual([decision["choice"] for decision in result["decisions"]], ["TAK", "NIE"])
 
 
 if __name__ == "__main__":

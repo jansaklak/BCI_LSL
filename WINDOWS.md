@@ -82,6 +82,16 @@ sprawdź reguły Zapory Windows i połączenie z komputerem EEG. Nie trzeba kopi
 Dane trafiają do `data/` w katalogu projektu. Odbiornik wybiera 64 EEG po typach
 kanałów, zachowując w oknach również trigger, EXG i AUX. Nie wymaga uczenia modelu.
 
+## Filtry przed epokowaniem
+
+Po aktualizacji uruchom ponownie `windows\setup.bat`, aby doinstalować SciPy
+w środowisku odbiornika. W oknie procedury zaznacz **Filtruj ciągłe EEG** i ustaw
+HP, LP oraz notch 50 Hz. Początkowe wartości to 0,1 Hz, 30 Hz i notch 50 Hz;
+filtry domyślnie są wyłączone. PsychoPy przekaże ustawienia odbiornikowi i poczeka
+na rzeczywiste próbki potrzebne do rozgrzewki. Szczegóły: [FILTERS.md](FILTERS.md).
+SciPy nie trzeba doinstalowywać do starego środowiska PsychoPy: filtrowanie wykonuje
+oddzielny odbiornik, a okno PsychoPy tylko ustawia parametry.
+
 ## 4. Sprawdzenie i aktualizacje
 
 **`windows\check.bat`** sprawdza MP3 i uruchamia testy bez wzmacniacza.

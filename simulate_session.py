@@ -20,8 +20,10 @@ def synthetic_layout():
             "sample_rate": 512., "name": "Synthetic", "source_id": "test"}
 
 
-def run_simulation(directory, plugin=None, attended_choices=None):
+def run_simulation(directory, plugin=None, attended_choices=None, filter_options=None):
     cfg, layout = load_config(), synthetic_layout()
+    if filter_options is not None:
+        cfg["filters"] = filter_options
     messages, epochs, decisions = [], [], []
     acq = Acquisition(cfg, layout, directory, messages.append, epochs.append, decisions.append, plugin)
     session = "synthetic-test"
@@ -29,6 +31,12 @@ def run_simulation(directory, plugin=None, attended_choices=None):
     rng = new_rng(cfg)
     noise = np.random.default_rng(42)
     now = 100.
+    if acq.filters.active:
+        # A continuous prelude supplies actual past samples for filter warmup.
+        length = int(np.ceil((acq.filters.warmup_seconds + 0.5) * 512))
+        t = now + np.arange(length) / 512
+        acq.eeg(noise.normal(size=(length, 89)).astype(np.float32), t)
+        now = float(t[-1]) + 1 / 512
     for block_number, target in enumerate(("TAK", None)):
         block = f"test-{block_number}"
         acq.event({"session": session, "event": "block_start", "block": block,
@@ -58,7 +66,13 @@ def run_simulation(directory, plugin=None, attended_choices=None):
             acq.tick(float(chunk_t[-1]))
         acq.event({"session": session, "event": "block_end", "block": block}, end)
         acq.tick(end)
-        now = end + 0.5
+        if acq.filters.active:
+            # Keep EEG flowing during pauses, as the real receiver does.
+            pause_t = float(t[-1]) + (np.arange(256) + 1) / 512
+            acq.eeg(noise.normal(size=(256, 89)).astype(np.float32), pause_t)
+            now = float(pause_t[-1]) + 1 / 512
+        else:
+            now = end + 0.5
     assert len(epochs) == 4 * cfg["task"]["trials_per_ear"], len(epochs)
     assert all(epoch["valid_timing"] for epoch in epochs)
     assert {epoch["kind"] for epoch in epochs} == {"standard", "deviant"}

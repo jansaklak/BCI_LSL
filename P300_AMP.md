@@ -42,11 +42,13 @@ tym zakresem. Okno jest edytowalne, np. na 300–800 ms. Przedziały 200–300 m
 obejmować wcześniejsze komponenty słuchowe:
 [ERP u osób niereagujących behawioralnie](https://pmc.ncbi.nlm.nih.gov/articles/PMC8301772/).
 
-Moduł nie zmienia surowych zapisów NPZ. Nie stosuje dodatkowych filtrów ani
-korekcji EOG; jedynie odrzuca z analizy okna z przerwami, nieprawidłowymi wartościami,
+Moduł nie zmienia zapisów NPZ. Otrzymuje dane po opcjonalnej
+[filtracji ciągłej](FILTERS.md) i nie filtruje samych epok. Nie stosuje korekcji EOG;
+jedynie odrzuca z analizy okna z przerwami, rozgrzewką filtrów, nieprawidłowymi wartościami,
 przerwanym audio lub zbyt dużymi wahaniami EEG/EOG. Domyślne progi peak-to-peak
 wynoszą 150 µV i dotyczą zakresu −200…600 ms. To nastawy prototypu, nie wyznaczone
 na danych konkretnego uczestnika progi skuteczności.
+EOG jest sprawdzane na surowych EX1–EX4, także kiedy EEG i referencja są filtrowane.
 
 ## Baseline i wynik
 
