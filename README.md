@@ -3,6 +3,7 @@
 Projekt przygotowuje bodźce w PsychoPy i zapisuje okna EEG do przyszłego klasyfikatora.
 Zawiera prosty klasyfikator amplitudowy **p300-amp**, bez treningu i kalibracji modelu.
 Sposób obliczania baseline, porównania 3 TA z 3 NI oraz uruchomienie opisuje [P300_AMP.md](P300_AMP.md).
+Baseline jest odejmowany **osobno w każdej epoce i kanale**, z przedziału −200…0 ms.
 Logika klasyfikatora jest wydzielona do `classifier_plugins/`; można później podłączyć wcześniej
 wytrenowany model albo osobny proces przesyłający wyniki przez LSL.
 

@@ -109,6 +109,8 @@ Gdy filtry są aktywne:
   dodatkowo, aby całe okno było po rozgrzewce. `filter_problems` opisuje jej naruszenie.
 
 `p300-amp` dostaje dane po filtracji i odrzuca okna niegotowe do analizy.
+Następnie odejmuje własną średnią −200…0 ms każdej epoki i każdego kanału ROI.
+Ta korekcja baseline jest odejmowaniem stałej, nie ponowną filtracją na epokach.
 Duże artefakty oczne sprawdza na **surowych EX1–EX4**, żeby low-pass nie ukrywał
 mrugnięć. Nie wykonuje drugiego filtrowania na epokach. Dotychczasowe NPZ bez
 filtrów pozostają czytelne.

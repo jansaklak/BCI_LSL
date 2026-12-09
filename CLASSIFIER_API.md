@@ -55,6 +55,10 @@ NPZ otwiera się także bez klas projektu: `numpy.load(path, allow_pickle=False)
 
 Okno ma domyślnie −0,2…+1,0 s. `baseline_seconds` podaje propozycję okna baseline
 −0,2…0 s. Funkcja `baseline_corrected_eeg()` oblicza skorygowaną kopię na żądanie.
+Odejmuje średnią tego przedziału w **tej samej epoce**, osobno dla każdego kanału;
+oba końce przedziału są włączone. Suma i średnia skorygowanego baseline są bliskie
+zeru. Nie jest to baseline wspólny dla bloku. `p300-amp` stosuje tę samą zasadę
+do swoich kanałów ROI po odjęciu mastoidów.
 Artefakty, uszkodzone elektrody i re-referencję trzeba obsłużyć w analizie.
 Filtry można włączyć na strumieniu przed epokowaniem przez [moduł filtrów](FILTERS.md).
 Sprawdź `valid_for_analysis` i `filters`; nie filtruj ponownie epoki, jeśli model

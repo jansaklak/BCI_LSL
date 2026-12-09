@@ -49,7 +49,7 @@ class P300AmpTests(unittest.TestCase):
             self.assertIsNone(decoder.on_epoch(epoch))
         return decoder.on_block_end(block)
 
-    def test_exactly_three_oddballs_and_both_labels_count_toward_baseline(self):
+    def test_exactly_three_oddballs_and_both_labels_get_their_own_baseline(self):
         result = self.decide(self.make_epochs())
         self.assertEqual(result.choice, "TAK")  # Does not use instructed_target='NIE'.
         self.assertEqual(result.details["baseline_epochs"], 30)
@@ -58,13 +58,16 @@ class P300AmpTests(unittest.TestCase):
         self.assertEqual(result.details["trial_amplitudes_uv"]["TAK"], [6., 6., 6.])
         self.assertAlmostEqual(result.details["amplitudes_uv"]["NIE"], 2.)
 
-    def test_standards_change_pooled_baseline(self):
+    def test_standard_baselines_do_not_shift_deviant_amplitudes(self):
         result = self.decide(self.make_epochs(standard_baseline=10.,
             amps={"TAK": [15.] * 3, "NIE": [10.] * 3}))
         self.assertEqual(result.choice, "TAK")
-        np.testing.assert_allclose(result.details["baseline_uv_by_channel"], [8., 8., 8.])
-        self.assertAlmostEqual(result.details["amplitudes_uv"]["TAK"], 7.)
-        self.assertAlmostEqual(result.details["amplitudes_uv"]["NIE"], 2.)
+        self.assertEqual(result.details["baseline_mode"], "per_epoch_per_channel")
+        for item in result.details["baselines_uv_by_epoch"]:
+            np.testing.assert_allclose(item["offset_uv_by_channel"], [10.] * 3 if item["kind"] == "standard" else [0.] * 3)
+        self.assertAlmostEqual(result.details["amplitudes_uv"]["TAK"], 15.)
+        self.assertAlmostEqual(result.details["amplitudes_uv"]["NIE"], 10.)
+        self.assertLess(result.details["baseline_sum_max_abs_uv"], 1e-9)
 
     def test_three_values_are_averaged_rather_than_maximized(self):
         result = self.decide(self.make_epochs(amps={"TAK": [8., 0., 0.], "NIE": [4., 4., 4.]}))
@@ -139,12 +142,32 @@ class P300AmpTests(unittest.TestCase):
         result = self.decide(self.make_epochs(amps={"TAK": [5.] * 3, "NIE": [4.8] * 3}))
         self.assertEqual(result.details["reason"], "small_difference")
 
-    def test_baseline_variability_can_increase_required_difference(self):
+    def test_epoch_dc_offsets_do_not_change_amplitudes_or_increase_noise(self):
         epochs = self.make_epochs()
         for i, epoch in enumerate(epochs):
-            epoch.data[:, self.decoder.roi] += float(i - 15)
+            epoch.data[:, self.decoder.roi] += np.array([3 * i - 40, 100 - i, i + 20], dtype=np.float32)
+        result = self.decide(epochs)
+        self.assertEqual(result.choice, "TAK")
+        self.assertAlmostEqual(result.details["amplitudes_uv"]["TAK"], 6.)
+        self.assertAlmostEqual(result.details["amplitudes_uv"]["NIE"], 2.)
+        self.assertAlmostEqual(result.details["baseline_noise_uv"], 0.)
+        self.assertAlmostEqual(result.details["required_difference_uv"], self.cfg["p300_amp"]["min_difference_uv"])
+
+    def test_within_epoch_baseline_fluctuations_can_increase_required_difference(self):
+        epochs = self.make_epochs()
+        for epoch in epochs:
+            pre = (epoch.time >= -0.2) & (epoch.time <= 0)
+            epoch.data[np.ix_(pre, self.decoder.roi)] += np.where(epoch.time[pre, None] < -0.1, -8., 8.)
         result = self.decide(epochs)
         self.assertGreater(result.details["required_difference_uv"], self.cfg["p300_amp"]["min_difference_uv"])
+
+    def test_different_offsets_for_tak_and_nie_do_not_reverse_choice(self):
+        epochs = self.make_epochs()
+        for epoch in epochs:
+            epoch.data[:, self.decoder.roi] += -50. if epoch.metadata["choice"] == "TAK" else 50.
+        result = self.decide(epochs)
+        self.assertEqual(result.choice, "TAK")
+        self.assertEqual(result.details["trial_amplitudes_uv"], {"TAK": [6.] * 3, "NIE": [2.] * 3})
 
     def test_incomplete_block_duplicate_and_extra_deviant_abstain(self):
         epochs = self.make_epochs()

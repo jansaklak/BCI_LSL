@@ -53,30 +53,39 @@ EOG jest sprawdzane na surowych EX1–EX4, także kiedy EEG i referencja są fil
 ## Baseline i wynik
 
 1. Dla każdego poprawnego standardu i oddballu obliczana jest średnia baseline
-   osobno dla każdego kanału ROI po odjęciu referencji mastoidalnej.
-2. Po końcu bloku te średnie są uśredniane z jednakową wagą dla każdego bodźca.
-   Powstaje wspólny baseline bloku. Także standardy występujące **po ostatnim
-   oddballu** wchodzą do tego obliczenia. Baseline nie jest liczony z całej epoki
-   ani z fragmentu po bodźcu.
-3. Dla każdego oddballu obliczana jest średnia 300–600 ms, odejmowany jest wspólny
-   baseline, a następnie wynik jest uśredniany po trzech kanałach ROI.
+   **tej konkretnej epoki**, osobno dla każdego kanału ROI po odjęciu referencji
+   mastoidalnej. Przedział −200…0 ms obejmuje oba końce, jeśli są tam próbki.
+2. Ta średnia jest odejmowana od wszystkich próbek danego kanału w tej samej
+   epoce. W rezultacie suma i średnia jej próbek baseline są bliskie zeru
+   z dokładnością numeryczną. Nie ma wspólnego baseline dla całego bloku.
+3. Dla każdego oddballu obliczana jest średnia 300–600 ms **po jego własnej
+   korekcji baseline**, a następnie wynik jest uśredniany po trzech kanałach ROI.
 4. Powstają trzy amplitudy dla TA oraz trzy dla NI. Porównywane są ich średnie.
    Nie jest wybierane największe maksimum wśród trzech odpowiedzi.
 
 W zapisie skrótowym, gdzie `x_i` to EEG po odjęciu mastoidów:
 
 ```text
-B[channel] = średnia po wszystkich poprawnych bodźcach i czasie −200…0 ms
-A_i       = średnia po ROI i czasie 300…600 ms z (x_i − B)
+B_i[channel] = średnia −200…0 ms z epoki i, osobno dla kanału
+x_i_corr     = x_i − B_i
+suma(x_i_corr w −200…0 ms) ≈ 0, osobno dla każdego kanału
+A_i          = średnia po ROI i czasie 300…600 ms z x_i_corr
 A_TAK     = średnia z dokładnie 3 wartości A_i dla TA
 A_NIE     = średnia z dokładnie 3 wartości A_i dla NI
 ```
 
-Wspólny baseline przesuwa obie amplitudy o tę samą wartość; sam nie tworzy różnicy
-TAK−NIE. Zmienność średnich prestimulus służy też do oszacowania poziomu wahań
-baseline: `1.4826 × MAD` po średnich ROI z kolejnych bodźców. Nie jest to
-prawdopodobieństwo P300 ani przedział ufności. Wspólny baseline może być podatny
-na dryf w obrębie bloku; zapis surowych danych umożliwia ocenę i zmianę metody.
+Korekcja jest odejmowaniem stałej, a nie filtrowaniem epoki. Dotyczy kopii danych
+używanej w analizie; `epoch.data` i surowy zapis nie są nadpisywane. Niezależnie
+można uzyskać skorygowaną kopię wszystkich EEG przez `epoch.baseline_corrected_eeg()`
+albo użyć `p300.baseline.correct_baseline(data, times, window)`.
+
+Standardy nie zmieniają baseline ani amplitudy żadnego oddballu. Ich własne,
+już wycentrowane odcinki prestimulus są jednak uwzględniane w pomocniczej ocenie
+szumu. Dzielimy baseline każdej epoki na dwie połowy (domyślnie po około 100 ms),
+obliczamy średnie ROI w tych połowach, a następnie `1.4826 × MAD` tych wartości
+ze wszystkich poprawnych bodźców. Stałe różnice offsetu pomiędzy epokami nie
+podnoszą tego progu. Jest to wskaźnik wahań, nie prawdopodobieństwo P300 ani
+przedział ufności. Samo odjęcie średniej nie usuwa zmiennego w czasie dryfu.
 
 Zwracane jest TAK albo NIE, jeśli większa średnia wynosi co najmniej 0,5 µV,
 a różnica przekracza `max(0,5 µV, baseline_noise_multiplier × szum baseline)`.
@@ -89,8 +98,11 @@ odpowiedzi z poprzedniego bloku, aby uzupełnić brakujące oddballe.
 
 Wynik trafia przez `P300_Results` do PsychoPy, a także do `decisions.jsonl` w
 katalogu sesji. Pole `details` zawiera m.in. trzy amplitudy dla każdej odpowiedzi,
-ich średnie, baseline każdego kanału, liczbę standardów/oddballi użytych w baseline,
+ich średnie, baseline każdego kanału **osobno dla każdej epoki**, liczbę standardów
+i oddballi po korekcji, maksymalną bezwzględną sumę reszt baseline,
 liczbę odrzuconych okien i zastosowany próg różnicy.
+Wartości odejmowane w każdej epoce są w `details.baselines_uv_by_epoch`, a kontrola
+zerowej sumy baseline w `details.baseline_sum_max_abs_uv`.
 
 Testy:
 

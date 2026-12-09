@@ -1,7 +1,7 @@
 """Training-free amplitude comparison of exactly three TA and three NI epochs.
 
-Baseline is pooled from PRE-stimulus samples of all accepted stimulus types in
-one block. P300-like scores are signed mean voltages, not probabilities or proof
+Baseline is subtracted separately for every epoch and ROI channel, including
+standards. P300-like scores are signed mean voltages, not probabilities or proof
 of P300/attention. Acquisition/raw files remain unchanged.
 """
 from collections import Counter
@@ -9,6 +9,7 @@ from collections import Counter
 import numpy as np
 
 from .interface import Decision
+from p300.baseline import correct_baseline
 
 
 class P300AmpClassifier:
@@ -63,7 +64,8 @@ class P300AmpClassifier:
     def _state():
         return {"seen": set(), "duplicates": 0, "aborted": False,
                 "counts_seen": Counter(), "rejected": Counter(), "baseline_by_kind": Counter(),
-                "baselines": [], "responses": {"TAK": [], "NIE": []}}
+                "baselines": [], "baseline_noise_samples": [], "baseline_sum_max_abs_uv": 0.,
+                "responses": {"TAK": [], "NIE": []}}
 
     def _uv(self, epoch, indices, raw=False):
         data = epoch.raw_data if raw and epoch.raw_data is not None else epoch.data
@@ -97,7 +99,7 @@ class P300AmpClassifier:
         time = epoch.time
         b0, b1 = self.options["baseline_seconds"]
         p0, p1 = self.options["response_seconds"]
-        baseline = (time >= b0) & (time < b1)
+        baseline = (time >= b0) & (time <= b1)
         response = (time >= p0) & (time <= p1)
         analysis = (time >= b0) & (time <= p1)
         if not baseline.any() or not response.any():
@@ -120,13 +122,24 @@ class P300AmpClassifier:
             if not np.isfinite(difference).all() or np.ptp(difference[analysis]) > self.options["max_eog_peak_to_peak_uv"]:
                 state["rejected"]["eog_artifact"] += 1
                 return None
-        # A standard contributes to baseline exactly as a deviant does. Equal
-        # weight per epoch avoids weighting by occasional sample-count changes.
-        state["baselines"].append(eeg[baseline].mean(axis=0))
+        # Center THIS epoch/channel using only its own pre-stimulus samples.
+        # Baselines from standards never shift any deviant's response.
+        corrected, offsets = correct_baseline(eeg, time, (b0, b1))
+        state["baselines"].append({"trial": meta["trial"], "kind": kind, "choice": choice,
+                                   "offset_uv_by_channel": offsets.tolist()})
+        state["baseline_sum_max_abs_uv"] = max(state["baseline_sum_max_abs_uv"],
+            float(np.max(np.abs(corrected[baseline].sum(axis=0)))))
         state["baseline_by_kind"][kind] += 1
+        # Estimate baseline fluctuations AFTER centering. Different DC offsets
+        # between epochs must not increase the noise threshold. Half-window
+        # means retain slow fluctuations; the full baseline mean is now zero.
+        midpoint = (b0 + b1) / 2
+        for half in (baseline & (time < midpoint), baseline & (time >= midpoint)):
+            if half.any():
+                state["baseline_noise_samples"].append(float(corrected[half].mean()))
         if kind == "deviant":
-            state["responses"][choice].append(eeg[response].mean(axis=0))
-        # Wait for block_end: later standards must also contribute to baseline.
+            state["responses"][choice].append(corrected[response].mean(axis=0))
+        # Wait for the complete block and its three deviants per choice.
         return None
 
     def on_block_abort(self, block_id):
@@ -143,8 +156,12 @@ class P300AmpClassifier:
             "baseline_by_kind": dict(state["baseline_by_kind"]), "rejected": dict(state["rejected"]),
             "roi_channels": self.options["roi_channels"], "reference_channels": self.options["reference_channels"],
             "baseline_seconds": self.options["baseline_seconds"], "response_seconds": self.options["response_seconds"],
+            "baseline_mode": "per_epoch_per_channel",
+            "baseline_noise_method": "centered_half_window_mad",
+            "baselines_uv_by_epoch": state["baselines"],
+            "baseline_sum_max_abs_uv": state["baseline_sum_max_abs_uv"],
             "amplitudes_uv": None, "trial_amplitudes_uv": None,
-            "baseline_uv_by_channel": None, "baseline_noise_uv": None, "difference_uv": None}
+            "baseline_noise_uv": None, "difference_uv": None}
 
         def abstain(reason, message):
             return Decision("BRAK_DECYZJI", {**details, "reason": reason, "message": message})
@@ -159,19 +176,17 @@ class P300AmpClassifier:
             return abstain("wrong_deviant_count", "W bloku musi być dokładnie 3 TA i 3 NI.")
         if any(count != 3 for count in counts.values()):
             return abstain("insufficient_clean_deviants", "Brakuje 3 poprawnych oddballi dla obu odpowiedzi.")
-        baselines = np.stack(state["baselines"])
-        baseline = baselines.mean(axis=0)
-        roi_baselines = baselines.mean(axis=1)
-        # Robust spread of PRE-stimulus epoch means, in µV; a heuristic noise
-        # scale, never a statistical confidence interval or P300 probability.
-        noise = float(1.4826 * np.median(np.abs(roi_baselines - np.median(roi_baselines))))
-        scores = {choice: (np.stack(state["responses"][choice]) - baseline).mean(axis=1)
+        fluctuations = np.array(state["baseline_noise_samples"])
+        # Robust spread of centered pre-stimulus half-window means, in µV;
+        # a heuristic noise scale, not a confidence interval or probability.
+        noise = float(1.4826 * np.median(np.abs(fluctuations - np.median(fluctuations)))) if len(fluctuations) else 0.
+        scores = {choice: np.stack(state["responses"][choice]).mean(axis=1)
                   for choice in counts}
         means = {choice: float(values.mean()) for choice, values in scores.items()}
         delta = means["TAK"] - means["NIE"]
         threshold = max(self.options["min_difference_uv"], self.options["baseline_noise_multiplier"] * noise)
         details.update(amplitudes_uv=means, trial_amplitudes_uv={key: value.tolist() for key, value in scores.items()},
-            baseline_uv_by_channel=baseline.tolist(), baseline_noise_uv=noise, difference_uv=delta,
+            baseline_noise_uv=noise, difference_uv=delta,
             required_difference_uv=threshold)
         if max(means.values()) < self.options["min_amplitude_uv"]:
             return abstain("no_positive_response", "Brak dostatecznej dodatniej odpowiedzi w oknie P300.")

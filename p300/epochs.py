@@ -8,6 +8,8 @@ from typing import Optional
 
 import numpy as np
 
+from .baseline import correct_baseline
+
 
 def stream_layout(info, cfg):
     root = ET.fromstring(info.as_xml())
@@ -58,12 +60,8 @@ class Epoch:
         return data[:, indices].astype(float) * np.asarray(factors)
 
     def baseline_corrected_eeg(self, window=None):
-        lo, hi = window or self.metadata["baseline_seconds"]
-        mask = (self.time >= lo) & (self.time < hi)
-        if not mask.any():
-            raise ValueError("Brak próbek w oknie baseline.")
-        eeg = self.eeg_uv
-        return eeg - eeg[mask].mean(axis=0, keepdims=True)
+        corrected, _ = correct_baseline(self.eeg_uv, self.time, window or self.metadata["baseline_seconds"])
+        return corrected
 
     def save(self, path):
         path = Path(path)

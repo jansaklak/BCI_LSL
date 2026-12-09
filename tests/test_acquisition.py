@@ -57,7 +57,7 @@ class AcquisitionTests(unittest.TestCase):
         np.testing.assert_array_equal(epoch.time, t[mask] - 11.)
         np.testing.assert_array_equal(epoch.eeg_uv, x[mask][:, 1:65])
         self.assertTrue(epoch.metadata["valid_timing"])
-        np.testing.assert_allclose(epoch.baseline_corrected_eeg()[epoch.time < 0].mean(axis=0), 0, atol=1e-8)
+        np.testing.assert_allclose(epoch.baseline_corrected_eeg()[epoch.time <= 0].mean(axis=0), 0, atol=1e-8)
 
     def test_gaps_and_missing_data_are_saved_and_flagged(self):
         cfg, layout = load_config(), synthetic_layout()
