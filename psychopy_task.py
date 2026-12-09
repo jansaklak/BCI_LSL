@@ -45,12 +45,12 @@ def main():
 
     options = {
         "Tryb": ["Swobodny wybór / rejestracja", "Rejestracja ze wskazaną stroną", "Test słuchawek"],
-        "Oczekuj wyniku klasyfikatora": False,
+        "Oczekuj wyniku zewnętrznego klasyfikatora": False,
     }
     dialog = gui.DlgFromDict(options, title="Słuchowe BCI — TAK / NIE", sortKeys=False)
     if not dialog.OK:
         return
-    mode, feedback = options["Tryb"], options["Oczekuj wyniku klasyfikatora"]
+    mode, feedback = options["Tryb"], options["Oczekuj wyniku zewnętrznego klasyfikatora"]
     win = visual.Window(size=(1100, 750), fullscr=cfg["task"]["full_screen"],
                         color=(-0.9, -0.9, -0.9), units="height")
     text = visual.TextStim(win, height=0.042, wrapWidth=1.35, color="white")
@@ -173,6 +173,7 @@ def main():
         if ready is None:
             raise RuntimeError("Odbiornik nie potwierdził połączenia. Sprawdź eeg_receiver.py i EEG.")
         marker("session_info", config=cfg, assets=assets)
+        feedback = bool(feedback or ready.get("classifier_attached"))
         if feedback:
             decision_inlet = inlet_by_name(cfg["lsl"]["results"], cfg["lsl"]["resolve_timeout"])
             decision_client = ResultClient(decision_inlet, session)
@@ -185,6 +186,12 @@ def main():
                 decision = wait_result(decision_client, "decision", block_id)
                 shown = ("Klasyfikator nie wydał decyzji." if decision["choice"] == "BRAK_DECYZJI"
                          else f"Wybrano: {decision['choice']}")
+                detail = decision.get("details", {})
+                if decision["choice"] == "BRAK_DECYZJI" and detail.get("message"):
+                    shown += "\n" + detail["message"]
+                if detail.get("classifier") == "p300-amp" and detail.get("amplitudes_uv"):
+                    amps = detail["amplitudes_uv"]
+                    shown += f"\nAmplituda: TAK {amps['TAK']:.2f} µV; NIE {amps['NIE']:.2f} µV"
             else:
                 shown = f"Zapisano blok {i + 1}/{task['blocks']}."
             space(f"{shown}\nOkna: {result['saved']}; z niepełnym czasem/przerwami: {result['invalid_timing']}.")

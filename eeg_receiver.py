@@ -14,7 +14,7 @@ from p300.lsl_io import inlet_by_name, outlet, send
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config")
-    parser.add_argument("--classifier", help="Opcjonalny plugin module:create_classifier; bez uczenia w odbiorniku")
+    parser.add_argument("--classifier", help="p300-amp lub plugin module:create_classifier; bez treningu sesyjnego")
     parser.add_argument("--output", help="Katalog zapisu sesji; domyślnie data/data-czas")
     args = parser.parse_args()
     cfg = load_config(args.config)

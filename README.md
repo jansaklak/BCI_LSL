@@ -1,7 +1,8 @@
 # Słuchowe BCI — procedura i opisane okna EEG
 
 Projekt przygotowuje bodźce w PsychoPy i zapisuje okna EEG do przyszłego klasyfikatora.
-Nie zawiera modelu rozpoznającego P300 i nie wymaga treningu ani kalibracji przy uruchomieniu.
+Zawiera prosty klasyfikator amplitudowy **p300-amp**, bez treningu i kalibracji modelu.
+Sposób obliczania baseline, porównania 3 TA z 3 NI oraz uruchomienie opisuje [P300_AMP.md](P300_AMP.md).
 Logika klasyfikatora jest wydzielona do `classifier_plugins/`; można później podłączyć wcześniej
 wytrenowany model albo osobny proces przesyłający wyniki przez LSL.
 
@@ -33,7 +34,8 @@ Gotowe skrypty instalacji, wykrywania LSL i odbiornika są w `windows/`.
    - **Rejestracja ze wskazaną stroną** — program zapisuje instrukcję TAK/NIE dla bloku.
      To opcjonalne zbieranie danych, bez uczenia modelu.
 
-   Na tym etapie pozostaw **Oczekuj wyniku klasyfikatora** wyłączone.
+   Do samego zapisu pozostaw **Oczekuj wyniku zewnętrznego klasyfikatora** wyłączone.
+   Dołączony lokalnie `p300-amp` przekazuje wynik automatycznie.
    Operator rozpoczyna bloki spacją, ESC przerywa procedurę. Nie ma wymogu naciskania
    przycisków przez uczestnika. Instrukcję dla uczestnika należy przekazać w dostępnej
    dla niego formie; ekran i spacja obsługują również pracę operatora.
@@ -72,11 +74,12 @@ Nagrania należy odsłuchać: zbliżony poziom szczytowy nie oznacza identycznej
 ani dobrej rozróżnialności TA/TAK i NI/NIE. Początkowa cisza w podmienionym nagraniu
 przesuwa faktyczny początek słowa względem markera.
 
-Domyślnie blok zawiera 30 bodźców na każde ucho: 24 standardy i 6 oddballi, łącznie 60.
+Domyślnie blok zawiera 15 bodźców na każde ucho: 12 standardów i dokładnie 3 oddballe,
+łącznie 30 bodźców, w tym 3 TA i 3 NI.
 W obrębie każdego ucha przed pierwszym oddballem i pomiędzy kolejnymi są co najmniej
 dwa standardy. Bodźce obu uszu są **przeplatane w czasie**; nie są odtwarzane jednocześnie.
 Kolejność uszu jest losowana w parach, odstęp między onsetami wynosi 1,25 ± 0,05 s.
-Blok trwa około 75 s, domyślnie jest 6 bloków. Parametry i seed są w `config.json`.
+Blok trwa około 37,5 s, domyślnie jest 6 bloków. Parametry i seed są w `config.json`.
 Domyślny odstęp ułatwia analizę pojedynczego bodźca w oknie −0,2…+1,0 s bez onsetu
 następnego bodźca w tym oknie. Skrócenie odstępu może powodować nakładanie odpowiedzi.
 

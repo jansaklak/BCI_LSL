@@ -20,7 +20,7 @@ def synthetic_layout():
             "sample_rate": 512., "name": "Synthetic", "source_id": "test"}
 
 
-def run_simulation(directory, plugin=None):
+def run_simulation(directory, plugin=None, attended_choices=None):
     cfg, layout = load_config(), synthetic_layout()
     messages, epochs, decisions = [], [], []
     acq = Acquisition(cfg, layout, directory, messages.append, epochs.append, decisions.append, plugin)
@@ -37,8 +37,16 @@ def run_simulation(directory, plugin=None):
         onsets = now + 1 + np.arange(len(trials)) * cfg["task"]["soa_seconds"]
         end = onsets[-1] + cfg["epochs"]["window_seconds"][1] + 0.2
         t = now + np.arange(int(np.ceil((end - now) * 512))) / 512
-        # Noise only: verifies data alignment/export, not P300 detectability.
+        # Noise by default. Optional artificial ERP tests the amplitude decoder;
+        # it cannot establish P300 detectability in an actual participant.
         x = noise.normal(size=(len(t), 89)).astype(np.float32)
+        if attended_choices is not None:
+            labels = [channel["label"] for channel in layout["channels"]]
+            roi = [labels.index(name) for name in cfg["p300_amp"]["roi_channels"]]
+            for trial, onset in zip(trials, onsets):
+                if trial["kind"] == "deviant" and trial["choice"] == attended_choices[block_number]:
+                    waveform = 8 * np.exp(-0.5 * ((t - onset - 0.45) / 0.07) ** 2)
+                    x[:, roi] += waveform[:, None]
         event_index = 0
         for i in range(0, len(t), 64):
             chunk_t = t[i:i + 64]
@@ -51,7 +59,7 @@ def run_simulation(directory, plugin=None):
         acq.event({"session": session, "event": "block_end", "block": block}, end)
         acq.tick(end)
         now = end + 0.5
-    assert len(epochs) == 120, len(epochs)
+    assert len(epochs) == 4 * cfg["task"]["trials_per_ear"], len(epochs)
     assert all(epoch["valid_timing"] for epoch in epochs)
     assert {epoch["kind"] for epoch in epochs} == {"standard", "deviant"}
     assert all(epoch["instructed_target"] is None for epoch in epochs if epoch["block"] == "test-1")

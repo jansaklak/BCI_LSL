@@ -65,9 +65,12 @@ Standalone i jej backend audio PTB przed uruchomieniem procedury.
    z sekcją `eeg` w `config.json`. Domyślnie: `BioSemi`, `EEG-PC2`, 512 Hz i 64 EEG.
    `source_id` opisuje komputer/źródło nadające EEG, a nie komputer odbierający.
 3. Uruchom **`windows\receiver.bat`** i pozostaw jego okno otwarte.
+   Do klasyfikacji amplitudy uruchom zamiast niego **`windows\p300-amp.bat`**.
+   Ten wariant oczekuje 3 TA i 3 NI w każdym bloku; szczegóły w [P300_AMP.md](P300_AMP.md).
 4. Otwórz `psychopy_task.py` w **PsychoPy Coder** i wybierz **Run**.
 5. Najpierw wykonaj **Test słuchawek**. Następnie uruchom skrypt ponownie w trybie
-   rejestracji, pozostawiając **Oczekuj wyniku klasyfikatora** wyłączone.
+   rejestracji. Lokalny `p300-amp` wyświetla wynik automatycznie; opcja
+   **Oczekuj wyniku zewnętrznego klasyfikatora** jest potrzebna dla osobnego procesu.
 6. Jeżeli nagrywasz XDF w LabRecorder, zaznacz EEG `BioSemi` i `P300_Markers`
    oraz rozpocznij zapis przed pierwszym blokiem.
 

@@ -23,6 +23,8 @@ class Acquisition:
         for name, value in (("config", cfg), ("layout", layout)):
             (self.directory / f"{name}.json").write_text(encode(value), encoding="utf-8")
         if plugin:
+            if plugin == "p300-amp":
+                plugin = "classifier_plugins.p300_amp:create_classifier"
             module, factory = plugin.split(":", 1)
             self.classifier = getattr(importlib.import_module(module), factory)({
                 "config": cfg, "layout": layout, "output_directory": str(self.directory)})
@@ -142,6 +144,10 @@ class Acquisition:
             if block["done"] or block["end"] is None or block_id in pending_blocks:
                 continue
             block["done"] = True
-            self.classify("on_block_end", block_id)
+            if block["aborted"]:
+                if self.classifier is not None and hasattr(self.classifier, "on_block_abort"):
+                    self.classify("on_block_abort", block_id)
+            else:
+                self.classify("on_block_end", block_id)
             self.status("block_complete", block=block_id, counts=dict(block["counts"]),
                         saved=sum(block["counts"].values()), invalid_timing=block["invalid"], aborted=block["aborted"])

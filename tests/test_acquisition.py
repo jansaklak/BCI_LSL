@@ -82,11 +82,11 @@ class AcquisitionTests(unittest.TestCase):
     def test_roundtrip_all_stimuli_and_unknown_attention(self):
         with tempfile.TemporaryDirectory() as directory:
             result, acquisition, epochs = run_simulation(directory)
-            self.assertEqual(result["epochs"], 120)
+            self.assertEqual(result["epochs"], 60)
             self.assertEqual(result["invalid_timing"], 0)
             self.assertEqual(result["decisions"], [])
             self.assertEqual(result["counts"][0], {
-                "TAK_standard": 24, "NIE_standard": 24, "TAK_deviant": 6, "NIE_deviant": 6})
+                "TAK_standard": 12, "NIE_standard": 12, "TAK_deviant": 3, "NIE_deviant": 3})
             for metadata in epochs:
                 self.assertEqual(metadata["event"], "epoch")
                 self.assertEqual(metadata["actual_attention"], "unknown")

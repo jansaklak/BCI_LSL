@@ -22,8 +22,8 @@
   },
   "task": {
     "blocks": 6,
-    "trials_per_ear": 30,
-    "deviants_per_ear": 6,
+    "trials_per_ear": 15,
+    "deviants_per_ear": 3,
     "min_standards_between_deviants": 2,
     "soa_seconds": 1.25,
     "jitter_seconds": 0.05,
@@ -32,6 +32,19 @@
     "sample_rate": 48000,
     "seed": 42,
     "full_screen": false
+  },
+  "p300_amp": {
+    "expected_deviants_per_choice": 3,
+    "roi_channels": ["A31", "A32", "B16"],
+    "reference_channels": ["EX7", "EX8"],
+    "eog_pairs": [["EX1", "EX2"], ["EX3", "EX4"]],
+    "baseline_seconds": [-0.2, 0.0],
+    "response_seconds": [0.3, 0.6],
+    "max_eeg_peak_to_peak_uv": 150.0,
+    "max_eog_peak_to_peak_uv": 150.0,
+    "min_amplitude_uv": 0.5,
+    "min_difference_uv": 0.5,
+    "baseline_noise_multiplier": 1.0
   },
   "stimuli": {
     "TAK_standard": "stimuli/tak.mp3",

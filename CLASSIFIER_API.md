@@ -3,6 +3,8 @@
 Procedura i rejestracja działają samodzielnie. Nie ma treningu w `psychopy_task.py`
 ani w `eeg_receiver.py`. Można użyć modelu zapisanego wcześniej; jego dobór,
 walidacja, przetwarzanie EEG i sposób wyznaczania decyzji należą do osobnego modułu.
+Dołączony moduł [p300-amp](P300_AMP.md) jest prostą implementacją amplitudową tego
+interfejsu. Uruchomienie: `python eeg_receiver.py --classifier p300-amp`.
 
 ## 1. Pliki do analizy offline
 
@@ -87,10 +89,13 @@ python3 eeg_receiver.py --classifier classifier_plugins.template:create_classifi
 ```
 
 Szablon niczego nie rozpoznaje i nie zwraca pozorowanych wyników.
-Po podłączeniu rzeczywistego modułu zaznacz w PsychoPy **Oczekuj wyniku klasyfikatora**.
+Wynik lokalnie dołączonego modułu jest odbierany przez PsychoPy automatycznie.
+Przy osobnym procesie zaznacz **Oczekuj wyniku zewnętrznego klasyfikatora**.
 Wyniki są kierowane do odpowiedniej sesji i bloku, publikowane przez P300_Results
 i wyświetlane przez PsychoPy. Błąd modułu jest raportowany, a zapis EEG trwa dalej.
 Wywołania są synchroniczne; długie obliczenia wykonuj w osobnym procesie lub kolejce.
+Po przerwaniu bloku zwykłe `on_block_end` nie jest wywoływane. Moduł może opcjonalnie
+udostępnić `on_block_abort(block_id)` do wyczyszczenia stanu i zwrócenia braku decyzji.
 
 ## 3. Klasyfikator w osobnym procesie
 
