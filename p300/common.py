@@ -74,5 +74,26 @@ def instructed_targets(cfg, rng):
     return targets
 
 
+def bci_questions(cfg):
+    """Return normalized list of {'id': ..., 'text': ...} dicts from cfg['questions']."""
+    raw = cfg.get("questions")
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("Brak listy pytań w konfiguracji (klucz 'questions').")
+    questions = []
+    for index, item in enumerate(raw, start=1):
+        if isinstance(item, str):
+            text = item.strip()
+            qid = f"q{index}"
+        elif isinstance(item, dict):
+            text = str(item.get("text", "")).strip()
+            qid = str(item.get("id") or f"q{index}").strip()
+        else:
+            raise ValueError(f"Niepoprawny wpis pytania nr {index} w 'questions'.")
+        if not text:
+            raise ValueError(f"Puste pytanie nr {index} w 'questions'.")
+        questions.append({"id": qid, "text": text})
+    return questions
+
+
 def new_rng(cfg):
     return random.Random(cfg["task"]["seed"])

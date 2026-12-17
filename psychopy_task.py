@@ -19,7 +19,7 @@ if not (PROJECT_DIRECTORY / "p300" / "__init__.py").is_file():
 sys.path.insert(0, str(PROJECT_DIRECTORY))
 
 from p300.audio import decode_stimuli
-from p300.common import ROOT, instructed_targets, load_config, new_rng, sequence
+from p300.common import ROOT, bci_questions, instructed_targets, load_config, new_rng, sequence
 from p300.filters import DEFAULT_FILTERS, filter_settings
 
 
@@ -46,8 +46,9 @@ def main():
 
     filters = {**DEFAULT_FILTERS, **cfg.get("filters", {})}
     options = {
-        "Tryb": ["Swobodny wybór / rejestracja", "Rejestracja ze wskazaną stroną", "Test słuchawek"],
+        "Tryb": ["BCI — lista pytań", "Swobodny wybór / rejestracja", "Rejestracja ze wskazaną stroną", "Test słuchawek"],
         "Oczekuj wyniku zewnętrznego klasyfikatora": False,
+        "Pauza po wyniku BCI (s, 0 = SPACJA)": "0",
         "Filtruj ciągłe EEG": filters["enabled"],
         "High-pass Hz (0 = wyłącz)": str(filters["highpass_hz"] or 0),
         "Low-pass Hz (0 = wyłącz)": str(filters["lowpass_hz"] or 0),
@@ -59,6 +60,16 @@ def main():
     if not dialog.OK:
         return
     mode, feedback = options["Tryb"], options["Oczekuj wyniku zewnętrznego klasyfikatora"]
+    try:
+        bci_pause_seconds = float(options["Pauza po wyniku BCI (s, 0 = SPACJA)"].replace(",", "."))
+        if bci_pause_seconds < 0:
+            raise ValueError("Pauza po wyniku BCI nie może być ujemna.")
+        questions = bci_questions(cfg) if mode == "BCI — lista pytań" else []
+    except ValueError as exc:
+        error = gui.Dlg(title="Niepoprawne ustawienia procedury")
+        error.addText(str(exc))
+        error.show()
+        return
     try:
         cfg["filters"] = filter_settings({**filters,
             "enabled": options["Filtruj ciągłe EEG"],
@@ -129,8 +140,13 @@ def main():
             core.wait(0.005)
         raise RuntimeError(f"Brak odpowiedzi {event_name}. Sprawdź odbiornik EEG / klasyfikator.")
 
-    def run_block(block_id, instructed_target):
-        if instructed_target:
+    def run_block(block_id, instructed_target, question=None, question_index=None, total_questions=None):
+        if question is not None:
+            space(f"Pytanie {question_index}/{total_questions}:\n{question['text']}\n\n"
+                  "TAK — licz rzadkie „TA” w LEWYM uchu.\n"
+                  "NIE — licz rzadkie „NI” w PRAWYM uchu.\n\n"
+                  "Operator: SPACJA uruchamia blok.")
+        elif instructed_target:
             word, side = ("TA", "lewym") if instructed_target == "TAK" else ("NI", "prawym")
             space(f"Instrukcja: {instructed_target}\n\nLicz w myślach rzadkie „{word}” w {side} uchu.\n"
                   "Ignoruj dźwięki z drugiego ucha.\n\nOperator: SPACJA uruchamia blok.")
@@ -141,10 +157,11 @@ def main():
         show("Sprawdzanie gotowości ciągłego EEG…")
         marker("wait_filters")
         wait_result(status_client, "filters_ready", seconds=max(30., 2 * warmup + 15))
-        marker("block_start", block=block_id,
-               mode="instructed" if instructed_target else "free",
-               instructed_target=instructed_target)
-        show("+")
+        block_mode = "bci_question" if question is not None else ("instructed" if instructed_target else "free")
+        block_meta = {"question_id": question["id"], "question_text": question["text"]} if question is not None else {}
+        marker("block_start", block=block_id, mode=block_mode,
+               instructed_target=instructed_target, **block_meta)
+        show(f"Pytanie: {question['text']}\n\n+" if question is not None else "+")
         pause(1.)
         next_onset = ptb.GetSecs() + task["audio_schedule_ahead_seconds"] + 0.05
         for trial in sequence(cfg, rng):
@@ -206,27 +223,62 @@ def main():
         wait_result(status_client, "filters_ready", seconds=max(30., 2 * warmup + 15))
         marker("session_info", config=cfg, assets=assets)
         feedback = bool(feedback or ready.get("classifier_attached"))
+        if mode == "BCI — lista pytań" and not feedback:
+            raise RuntimeError("Tryb BCI wymaga uruchomionego klasyfikatora (np. eeg_receiver.py --classifier p300-amp) "
+                               "lub zaznaczenia opcji oczekiwania na zewnętrzny klasyfikator.")
         if feedback:
             decision_inlet = inlet_by_name(cfg["lsl"]["results"], cfg["lsl"]["resolve_timeout"])
             decision_client = ResultClient(decision_inlet, session)
-        targets = instructed_targets(cfg, rng) if mode == "Rejestracja ze wskazaną stroną" else [None] * task["blocks"]
-        for i, target in enumerate(targets):
+
+        if mode == "BCI — lista pytań":
+            items = [(None, q) for q in questions]
+        elif mode == "Rejestracja ze wskazaną stroną":
+            items = [(target, None) for target in instructed_targets(cfg, rng)]
+        else:
+            items = [(None, None) for _ in range(task["blocks"])]
+
+        bci_answers = []
+        total_items = len(items)
+        for i, (target, question) in enumerate(items):
             block_id = f"block-{i:02d}"
-            result = run_block(block_id, target)
+            result = run_block(block_id, target, question=question,
+                               question_index=i + 1, total_questions=total_items)
             if feedback:
                 show("Oczekiwanie na wynik klasyfikatora…")
                 decision = wait_result(decision_client, "decision", block_id)
-                shown = ("Klasyfikator nie wydał decyzji." if decision["choice"] == "BRAK_DECYZJI"
-                         else f"Wybrano: {decision['choice']}")
+                choice_label = ("Klasyfikator nie wydał decyzji." if decision["choice"] == "BRAK_DECYZJI"
+                                else f"Wybrano: {decision['choice']}")
+                shown = f"Pytanie: {question['text']}\n\n{choice_label}" if question is not None else choice_label
                 detail = decision.get("details", {})
                 if decision["choice"] == "BRAK_DECYZJI" and detail.get("message"):
                     shown += "\n" + detail["message"]
                 if detail.get("classifier") == "p300-amp" and detail.get("amplitudes_uv"):
                     amps = detail["amplitudes_uv"]
                     shown += f"\nAmplituda: TAK {amps['TAK']:.2f} µV; NIE {amps['NIE']:.2f} µV"
+                if question is not None:
+                    bci_answers.append({
+                        "block": block_id,
+                        "question_id": question["id"],
+                        "question_text": question["text"],
+                        "choice": decision["choice"],
+                        "details": detail,
+                    })
             else:
-                shown = f"Zapisano blok {i + 1}/{task['blocks']}."
-            space(f"{shown}\nOkna: {result['saved']}; niegotowe lub z przerwami: {result['invalid_timing']}.")
+                shown = f"Zapisano blok {i + 1}/{total_items}."
+            summary_line = f"{shown}\nOkna: {result['saved']}; niegotowe lub z przerwami: {result['invalid_timing']}."
+            if question is not None and bci_pause_seconds > 0:
+                show(f"{summary_line}\n\nKolejne pytanie za {bci_pause_seconds:g} s… (ESC — zakończ)")
+                pause(bci_pause_seconds)
+            else:
+                space(summary_line)
+
+        if mode == "BCI — lista pytań" and bci_answers:
+            answers_path = ROOT / "data" / f"psychopy-{session}-answers.json"
+            answers_path.write_text(json.dumps(bci_answers, ensure_ascii=False, indent=2), encoding="utf-8")
+            lines = ["Podsumowanie odpowiedzi BCI:\n"]
+            for idx, item in enumerate(bci_answers, start=1):
+                lines.append(f"{idx}. {item['question_text']} → {item['choice']}")
+            space("\n".join(lines))
     except KeyboardInterrupt:
         if markers is not None:
             marker("abort")

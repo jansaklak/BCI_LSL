@@ -2,3 +2,4 @@ numpy>=1.24,<3
 scipy>=1.10,<2
 pylsl>=1.16,<2
 imageio-ffmpeg>=0.5,<1
+matplotlib>=3.7,<4

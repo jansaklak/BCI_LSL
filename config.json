@@ -60,5 +60,11 @@
     "TAK_deviant": "stimuli/ta.mp3",
     "NIE_standard": "stimuli/nie.mp3",
     "NIE_deviant": "stimuli/ni.mp3"
-  }
+  },
+  "questions": [
+    {"id": "q1", "text": "Czy odczuwasz ból?"},
+    {"id": "q2", "text": "Czy chcesz napić się wody?"},
+    {"id": "q3", "text": "Czy jest Ci wygodnie?"},
+    {"id": "q4", "text": "Czy chcesz zmienić pozycję?"}
+  ]
 }

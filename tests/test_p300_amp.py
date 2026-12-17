@@ -4,8 +4,10 @@ import unittest
 
 import numpy as np
 
+from pathlib import Path
+
 from classifier_plugins.p300_amp import P300AmpClassifier
-from p300.common import load_config, new_rng, sequence
+from p300.common import bci_questions, load_config, new_rng, sequence
 from p300.epochs import Epoch
 from simulate_session import run_simulation, synthetic_layout
 
@@ -231,7 +233,48 @@ class P300AmpTests(unittest.TestCase):
                                                filter_options=options)
             self.assertTrue(all(epoch["data_kind"] == "continuously_filtered" for epoch in epochs))
             self.assertTrue(all(epoch["valid_for_analysis"] for epoch in epochs))
+            for decision in result["decisions"]:
+                plot_path = Path(decision["details"]["plot_path"])
+                self.assertTrue(plot_path.is_file())
+                self.assertGreater(plot_path.stat().st_size, 1000)
+                self.assertEqual(plot_path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
         self.assertEqual([decision["choice"] for decision in result["decisions"]], ["TAK", "NIE"])
+
+    def test_supports_six_and_nine_deviants_and_plots_abstain(self):
+        for count in (6, 9):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as directory:
+                cfg = copy.deepcopy(self.cfg)
+                cfg["task"]["deviants_per_ear"] = count
+                cfg["task"]["trials_per_ear"] = count * 5
+                cfg["p300_amp"]["expected_deviants_per_choice"] = count
+                decoder = P300AmpClassifier({"config": cfg, "layout": self.layout, "output_directory": directory})
+                labels = [channel["label"] for channel in self.layout["channels"]]
+                roi = [labels.index(name) for name in cfg["p300_amp"]["roi_channels"]]
+                refs = [labels.index(name) for name in cfg["p300_amp"]["reference_channels"]]
+                time = np.arange(615) / 512 - 0.2
+                response = (time >= 0.3) & (time <= 0.6)
+                for block, tak_amp, expected_choice in (("q1", 6., "TAK"), ("q2", 0., "BRAK_DECYZJI")):
+                    for trial in sequence(cfg, new_rng(cfg)):
+                        data = np.full((len(time), 89), 1000., dtype=np.float32)
+                        data[:, refs] = 1000.
+                        if trial["kind"] == "deviant" and trial["choice"] == "TAK":
+                            data[np.ix_(response, roi)] += tak_amp
+                        meta = {**trial, "block": block, "layout": self.layout, "onset_lsl": 0.,
+                                "valid_timing": True, "instructed_target": None, "actual_attention": "unknown"}
+                        self.assertIsNone(decoder.on_epoch(Epoch(data, time.copy(), meta)))
+                    decision = decoder.on_block_end(block)
+                    self.assertEqual(decision.choice, expected_choice)
+                    self.assertEqual(decision.details["expected_per_choice"], count)
+                    plot_path = Path(decision.details["plot_path"])
+                    self.assertTrue(plot_path.is_file())
+                    self.assertEqual(plot_path.read_bytes()[:8], b"\x89PNG\r\n\x1a\n")
+
+    def test_bci_questions_normalization(self):
+        questions = bci_questions(self.cfg)
+        self.assertGreaterEqual(len(questions), 1)
+        self.assertTrue(all("id" in q and "text" in q and q["text"] for q in questions))
+        normalized = bci_questions({"questions": ["Pytanie A?", {"id": "custom", "text": "Pytanie B?"}]})
+        self.assertEqual(normalized, [{"id": "q1", "text": "Pytanie A?"}, {"id": "custom", "text": "Pytanie B?"}])
 
 
 if __name__ == "__main__":
