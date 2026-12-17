@@ -2,8 +2,8 @@
   "eeg": {
     "name": "BioSemi",
     "source_id": "EEG-PC2",
-    "expected_srate": 512,
-    "expected_eeg_channels": 64
+    "expected_srate": 2048,
+    "expected_eeg_channels": 256
   },
   "lsl": {
     "markers": "P300_Markers",

@@ -19,7 +19,9 @@ def stream_layout(info, cfg):
         raise ValueError("Niekompletne metadane kanałów LSL.")
     eeg_indices = [i for i, channel in enumerate(channels) if channel["type"].upper() == "EEG"]
     if len(eeg_indices) != cfg["eeg"]["expected_eeg_channels"]:
-        raise ValueError(f"Oczekiwano 64 EEG, znaleziono {len(eeg_indices)}. Sprawdź config.json.")
+        raise ValueError(
+            f"Oczekiwano {cfg['eeg']['expected_eeg_channels']} EEG, znaleziono {len(eeg_indices)}. Sprawdź config.json."
+        )
     fs = float(info.nominal_srate())
     if fs != cfg["eeg"]["expected_srate"]:
         raise ValueError(f"Oczekiwano {cfg['eeg']['expected_srate']} Hz, otrzymano {fs} Hz.")
